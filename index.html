@@ -65,6 +65,7 @@
 <main>
   <!-- 御山帳 -->
   <section id="v-book" class="view on">
+    <div id="backupWarn"></div>
     <div class="card level" id="levelBox"></div>
     <div id="tiers"></div>
   </section>
@@ -103,11 +104,13 @@
   <section id="v-data" class="view">
     <div class="card">
       <h2>データのバックアップ</h2>
-      <p class="note">記録はこのスマホの中（ブラウザの保存領域）にだけ保存されます。機種変更やデータ消去に備えて、ときどき書き出してください。</p>
+      <p class="note">記録はこのスマホの中（ブラウザの保存領域）にだけ保存されます。<b>ブラウザの履歴・サイトデータを消すと記録も消えます。</b>いつも同じブラウザで開くことと、定期的な書き出しが大切です。ホーム画面に追加しておくと消えにくくなります。</p>
       <button class="btn sub" id="btn-export">記録を書き出す（JSON）</button>
       <label>読み込み（バックアップから復元）</label>
       <textarea id="importBox" placeholder="書き出したJSONをここに貼る"></textarea>
-      <button class="btn ghost" id="btn-import">読み込む</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      <button class="btn sub" id="btn-import-file">ファイルから復元する</button>
+      <button class="btn ghost" id="btn-import">上の欄から読み込む</button>
       <button class="btn ghost" id="btn-reset">記録を全部消す</button>
     </div>
     <div class="card">
@@ -179,6 +182,7 @@ function seasonOf(dateStr){
 const KEY = "goyamacho-records-v1";
 let records = [];
 try { records = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e){ records = []; }
+if (navigator.storage && navigator.storage.persist) { try { navigator.storage.persist(); } catch(e){} }
 function save(){ localStorage.setItem(KEY, JSON.stringify(records)); }
 
 const byId = id => MOUNTAINS.find(m=>m.id===id);
@@ -187,6 +191,11 @@ function climbedSet(){ return new Set(records.map(r=>r.mtn)); }
 
 /* ---------- 御山帳 ---------- */
 function renderBook(){
+  const lastExp = +(localStorage.getItem(KEY+"-lastexport")||0);
+  const bw = document.getElementById("backupWarn");
+  if (records.length && (!lastExp || Date.now()-lastExp > 7*24*3600*1000)) {
+    bw.innerHTML = '<div class="card" style="border-color:#c96f2e;background:#fdf3e3"><b>⚠ バックアップのおすすめ</b><br>記録はこの端末の中だけに保存されています。消える前に「データ」タブから書き出しておきましょう。</div>';
+  } else { bw.innerHTML = ""; }
   const max = myMaxTaikyo();
   const got = climbedSet().size;
   const fujiDone = climbedSet().has("fuji");
@@ -272,11 +281,34 @@ document.getElementById("btn-record").addEventListener("click", ()=>{
 });
 
 /* ---------- データ ---------- */
-document.getElementById("btn-export").addEventListener("click", ()=>{
+document.getElementById("btn-export").addEventListener("click", async ()=>{ localStorage.setItem(KEY+"-lastexport", Date.now());
+  const text = JSON.stringify(records);
+  const file = new File([text], "goyamacho-backup.json", {type:"application/json"});
+  if (navigator.canShare && navigator.canShare({files:[file]})) {
+    try { await navigator.share({files:[file], title:"御山帳バックアップ"}); return; } catch(e) { if (e && e.name==="AbortError") return; }
+  }
   const box = document.getElementById("importBox");
-  box.value = JSON.stringify(records);
+  box.value = text;
   box.select();
-  alert("下の欄に書き出しました。コピーしてメモなどに保存してください");
+  alert("共有が使えなかったので下の欄に書き出しました。コピーしてメモなどに保存してください");
+});
+document.getElementById("btn-import-file").addEventListener("click", ()=>{
+  document.getElementById("importFile").click();
+});
+document.getElementById("importFile").addEventListener("change", (ev)=>{
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    try {
+      const v = JSON.parse(r.result);
+      if (!Array.isArray(v)) throw 0;
+      records = v; save(); renderBook(); renderRec();
+      alert("復元しました（"+v.length+"件）");
+    } catch(e) { alert("読み込めませんでした。御山帳のバックアップファイルを選んでください"); }
+  };
+  r.readAsText(f);
+  ev.target.value = "";
 });
 document.getElementById("btn-import").addEventListener("click", ()=>{
   try {
