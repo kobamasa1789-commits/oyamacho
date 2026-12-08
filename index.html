@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f4a3c">
+<title>御山帳｜登山レベル診断と山スタンプ</title>
+<style>
+  :root{ --ink:#22302a; --paper:#f7f3ea; --card:#fffdf7; --accent:#2f4a3c; --accent2:#b4552d; --line:#ddd3bd; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; font-family:"Hiragino Mincho ProN","Yu Mincho",serif; background:var(--paper); color:var(--ink); }
+  header{ background:var(--accent); color:#f7f3ea; padding:14px 16px 10px; position:sticky; top:0; z-index:10; }
+  header h1{ margin:0; font-size:22px; letter-spacing:.35em; }
+  header p{ margin:2px 0 0; font-size:12px; opacity:.85; font-family:sans-serif; }
+  nav{ display:flex; gap:6px; padding:10px 12px 0; position:sticky; top:64px; z-index:9; background:var(--paper); }
+  nav button{ flex:1; padding:9px 0; border:1px solid var(--line); background:var(--card); border-radius:10px 10px 0 0; font-size:14px; cursor:pointer; font-family:sans-serif; }
+  nav button.on{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  main{ padding:14px 12px 40px; max-width:640px; margin:0 auto; }
+  .view{ display:none; } .view.on{ display:block; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  h2{ font-size:16px; margin:0 0 8px; letter-spacing:.1em; }
+  h3{ font-size:14px; margin:14px 0 6px; font-family:sans-serif; }
+  label{ display:block; font-size:13px; margin:10px 0 4px; font-family:sans-serif; }
+  select,input{ width:100%; padding:10px; font-size:16px; border:1px solid var(--line); border-radius:8px; background:#fff; font-family:sans-serif; }
+  .btn{ display:block; width:100%; padding:13px; margin-top:14px; background:var(--accent2); color:#fff; border:none; border-radius:10px; font-size:16px; cursor:pointer; font-family:sans-serif; }
+  .btn.sub{ background:var(--accent); }
+  .btn.ghost{ background:#fff; color:var(--ink); border:1px solid var(--line); }
+  .level{ font-size:15px; line-height:1.9; font-family:sans-serif; }
+  .level b{ font-size:20px; color:var(--accent2); }
+  .bar{ height:10px; background:#e9e2cf; border-radius:5px; overflow:hidden; margin:6px 0 2px; }
+  .bar i{ display:block; height:100%; background:var(--accent2); }
+  .tier{ margin-bottom:18px; }
+  .tier h3{ display:flex; justify-content:space-between; border-bottom:2px solid var(--accent); padding-bottom:4px; }
+  .slots{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .slot{ aspect-ratio:3/4; border:1.5px dashed var(--line); border-radius:8px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4px; background:#fff; overflow:hidden; position:relative; }
+  .slot.got{ border-style:solid; border-color:var(--accent); }
+  .slot img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .slot .ph{ width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(180deg,#cfe0ea 0%,#eef0e4 55%,#7d9b76 56%,#4c6b4f 100%); color:#20301f; }
+  .slot .nm{ writing-mode:vertical-rl; font-size:17px; font-weight:bold; letter-spacing:.15em; text-shadow:0 0 4px #fff,0 0 4px #fff; }
+  .slot .dt{ position:absolute; bottom:3px; right:5px; font-size:10px; background:rgba(255,255,255,.85); padding:1px 4px; border-radius:4px; font-family:sans-serif; }
+  .slot .sn{ position:absolute; top:3px; left:5px; font-size:10px; background:rgba(255,255,255,.85); padding:1px 4px; border-radius:4px; font-family:sans-serif; }
+  .slot .mt{ font-size:11px; color:#8a8272; font-family:sans-serif; padding:4px; }
+  .rec{ border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#fff; font-family:sans-serif; }
+  .rec b{ font-size:16px; }
+  .tag{ display:inline-block; font-size:11px; background:#efe7d3; border-radius:8px; padding:1px 7px; margin-left:6px; }
+  .seg{ display:flex; gap:6px; margin:8px 0; }
+  .seg button{ flex:1; padding:9px; border-radius:8px; border:1px solid var(--line); background:#fff; font-family:sans-serif; cursor:pointer; }
+  .seg button.on{ background:var(--accent); color:#fff; }
+  .note{ font-size:12px; color:#6d675a; font-family:sans-serif; line-height:1.7; }
+  .stampBig{ max-width:300px; margin:10px auto; display:block; border-radius:8px; box-shadow:0 2px 10px rgba(0,0,0,.18); }
+  textarea{ width:100%; height:90px; font-size:12px; font-family:monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>御山帳</h1>
+  <p>登った山を記録してスタンプを集め、次の山へレベルアップ</p>
+</header>
+<nav>
+  <button data-v="book" class="on">御山帳</button>
+  <button data-v="record">記録する</button>
+  <button data-v="rec">おすすめ</button>
+  <button data-v="data">データ</button>
+</nav>
+<main>
+  <!-- 御山帳 -->
+  <section id="v-book" class="view on">
+    <div class="card level" id="levelBox"></div>
+    <div id="tiers"></div>
+  </section>
+
+  <!-- 記録する -->
+  <section id="v-record" class="view">
+    <div class="card">
+      <h2>登った山を記録する</h2>
+      <label>山</label>
+      <select id="f-mtn"></select>
+      <label>ルート（登り方）</label>
+      <select id="f-route"></select>
+      <label>登った日</label>
+      <input type="date" id="f-date">
+      <label>一言メモ（任意）</label>
+      <input type="text" id="f-memo" placeholder="例：山頂の風が最高だった">
+      <button class="btn" id="btn-record">記録してスタンプをもらう</button>
+      <div id="gotStamp"></div>
+    </div>
+  </section>
+
+  <!-- おすすめ -->
+  <section id="v-rec" class="view">
+    <div class="card">
+      <h2>次のおすすめの山</h2>
+      <div class="seg">
+        <button id="seg-scene" class="on">景色重視</button>
+        <button id="seg-hard">登りごたえ重視</button>
+      </div>
+      <p class="note">今のレベル（クリア済みの最大体力度）から「+1段階まで」の山を出します。安全のため、それ以上は出しません。</p>
+      <div id="recList"></div>
+    </div>
+  </section>
+
+  <!-- データ -->
+  <section id="v-data" class="view">
+    <div class="card">
+      <h2>データのバックアップ</h2>
+      <p class="note">記録はこのスマホの中（ブラウザの保存領域）にだけ保存されます。機種変更やデータ消去に備えて、ときどき書き出してください。</p>
+      <button class="btn sub" id="btn-export">記録を書き出す（JSON）</button>
+      <label>読み込み（バックアップから復元）</label>
+      <textarea id="importBox" placeholder="書き出したJSONをここに貼る"></textarea>
+      <button class="btn ghost" id="btn-import">読み込む</button>
+      <button class="btn ghost" id="btn-reset">記録を全部消す</button>
+    </div>
+    <div class="card">
+      <h2>この試作について</h2>
+      <p class="note">試作版です。山のデータ（体力度・難易度・景色スコア）は仮の値で、製品版では公開グレーディング等で裏付けした値に差し替えます。山の追加はプログラム内の MOUNTAINS リストに1行足すだけでできる仕様です。スタンプの絵は金華山（春）と御在所岳（秋）の2点のみ試作で入っています。他は仮デザインで表示されます。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   山データ：追加はここに1行足すだけ
+   taikyo=体力度(1-10) / nando=難易度(1=A..5=E) / scenery=景色スコア(1-5・製作者評価)
+   routes: 登り方で体力度が変わる場合は分けて書く
+   art: {季節: 画像パス} 季節は spring/summer/autumn/winter
+   ※数値は試作用の仮データ
+============================================================ */
+const MOUNTAINS = [
+  { id:"kinkazan",  name:"金華山",   alt:329,  area:"岐阜", tier:0, scenery:3, art:{spring:"stamps/kinkazan-spring.webp"},
+    routes:[{label:"徒歩（百曲がり等）", taikyo:1, nando:1},{label:"ロープウェー併用", taikyo:1, nando:1}] },
+  { id:"sanage",    name:"猿投山",   alt:629,  area:"愛知", tier:0, scenery:2,
+    routes:[{label:"徒歩", taikyo:2, nando:1}] },
+  { id:"fujiwaradake", name:"藤原岳", alt:1140, area:"三重・滋賀", tier:1, scenery:3,
+    routes:[{label:"徒歩（大貝戸道）", taikyo:3, nando:2}] },
+  { id:"gozaisho",  name:"御在所岳", alt:1212, area:"三重・滋賀", tier:1, scenery:4, art:{autumn:"stamps/gozaisho-autumn.webp"},
+    routes:[{label:"中道 徒歩で往復", taikyo:3, nando:2},{label:"登り徒歩・帰りロープウェイ", taikyo:2, nando:2},{label:"ロープウェー往復（山頂散策）", taikyo:1, nando:1}] },
+  { id:"ibuki",     name:"伊吹山",   alt:1377, area:"滋賀", tier:1, scenery:4,
+    routes:[{label:"徒歩（上野登山口）", taikyo:4, nando:2}] },
+  { id:"kurumayama", name:"車山",    alt:1925, area:"長野", tier:1, scenery:4,
+    routes:[{label:"徒歩", taikyo:2, nando:1},{label:"リフト併用", taikyo:1, nando:1}] },
+  { id:"utsukushigahara", name:"美ヶ原", alt:2034, area:"長野", tier:2, scenery:5,
+    routes:[{label:"徒歩（美ヶ原高原）", taikyo:2, nando:1}] },
+  { id:"yakedake",  name:"焼岳",     alt:2455, area:"長野・岐阜", tier:2, scenery:4,
+    routes:[{label:"徒歩（中の湯）", taikyo:5, nando:3}] },
+  { id:"hakusan",   name:"白山",     alt:2702, area:"石川", tier:2, scenery:5,
+    routes:[{label:"徒歩（砂防新道・日帰り）", taikyo:7, nando:2},{label:"徒歩（山小屋1泊）", taikyo:6, nando:2}] },
+  { id:"akadake",   name:"赤岳",     alt:2899, area:"長野・山梨", tier:2, scenery:5,
+    routes:[{label:"徒歩（美濃戸・文三郎尾根）", taikyo:7, nando:3}] },
+  { id:"kisokoma",  name:"木曽駒ヶ岳", alt:2956, area:"長野", tier:2, scenery:5,
+    routes:[{label:"ロープウェイ＋徒歩（千畳敷）", taikyo:3, nando:2},{label:"徒歩（福島コース）", taikyo:8, nando:3}] },
+  { id:"tsurugi",   name:"剱岳",     alt:2999, area:"富山", tier:2, scenery:5,
+    routes:[{label:"徒歩（早月尾根・日帰り不可想定2日）", taikyo:9, nando:5}] },
+  { id:"norikura",  name:"乗鞍岳",   alt:3026, area:"長野・岐阜", tier:3, scenery:4,
+    routes:[{label:"バス＋徒歩（畳平）", taikyo:2, nando:1},{label:"徒歩（三本滝）", taikyo:6, nando:2}] },
+  { id:"ontake",    name:"御嶽山",   alt:3067, area:"長野・岐阜", tier:3, scenery:4,
+    routes:[{label:"ロープウェイ＋徒歩", taikyo:4, nando:2}] },
+  { id:"yari",      name:"槍ヶ岳",   alt:3180, area:"長野・岐阜", tier:3, scenery:5,
+    routes:[{label:"徒歩（上高地・山小屋泊）", taikyo:8, nando:3}] },
+  { id:"okuhotaka", name:"奥穂高岳", alt:3190, area:"長野・岐阜", tier:3, scenery:5,
+    routes:[{label:"徒歩（上高地・山小屋泊）", taikyo:9, nando:4}] },
+  { id:"kitadake",  name:"北岳",     alt:3193, area:"山梨", tier:3, scenery:5,
+    routes:[{label:"徒歩（広河原・山小屋泊）", taikyo:8, nando:3}] },
+  { id:"fuji",      name:"富士山",   alt:3776, area:"静岡・山梨", tier:4, scenery:5,
+    routes:[{label:"吉田ルート（山小屋泊）", taikyo:7, nando:2},{label:"富士宮ルート（山小屋泊）", taikyo:7, nando:2}] },
+];
+const TIERS = ["入門級（〜999m）","1000m級","2000m級","3000m級","頂点"];
+const NANDO = ["","A","B","C","D","E"];
+const SEASONS = { spring:"春", summer:"夏", autumn:"秋", winter:"冬" };
+
+function seasonOf(dateStr){
+  const m = Number(dateStr.slice(5,7));
+  if (m>=3 && m<=5) return "spring";
+  if (m>=6 && m<=8) return "summer";
+  if (m>=9 && m<=11) return "autumn";
+  return "winter";
+}
+/* 記録の保存（このスマホ内のみ） */
+const KEY = "goyamacho-records-v1";
+let records = [];
+try { records = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e){ records = []; }
+function save(){ localStorage.setItem(KEY, JSON.stringify(records)); }
+
+const byId = id => MOUNTAINS.find(m=>m.id===id);
+function myMaxTaikyo(){ return records.reduce((a,r)=>Math.max(a, r.taikyo||0), 0); }
+function climbedSet(){ return new Set(records.map(r=>r.mtn)); }
+
+/* ---------- 御山帳 ---------- */
+function renderBook(){
+  const max = myMaxTaikyo();
+  const got = climbedSet().size;
+  const fujiDone = climbedSet().has("fuji");
+  document.getElementById("levelBox").innerHTML =
+    "現在のレベル：クリア済み最大 体力度 <b>" + (max||0) + "</b> / 10<br>" +
+    "集めたスタンプ：<b>" + got + "</b> / " + MOUNTAINS.length + " 座" +
+    (fujiDone ? "<br>🗻 富士山 登頂済み！" : "<br>頂点・富士山まで：標高級を上げていこう") +
+    '<div class="bar"><i style="width:' + Math.round(got/MOUNTAINS.length*100) + '%"></i></div>';
+  const wrap = document.getElementById("tiers");
+  wrap.innerHTML = "";
+  TIERS.forEach((tname, ti)=>{
+    const list = MOUNTAINS.filter(m=>m.tier===ti);
+    if (!list.length) return;
+    const div = document.createElement("div"); div.className = "tier";
+    const gotN = list.filter(m=>climbedSet().has(m.id)).length;
+    let html = "<h3><span>" + tname + "</span><span>" + gotN + "/" + list.length + "</span></h3><div class='slots'>";
+    list.forEach(m=>{
+      const recs = records.filter(r=>r.mtn===m.id);
+      if (!recs.length){
+        html += "<div class='slot'><div class='mt'>" + m.name + "<br>" + m.alt + "m<br>未登頂</div></div>";
+      } else {
+        const r = recs[recs.length-1];
+        const art = m.art && m.art[r.season];
+        if (art){
+          html += "<div class='slot got'><img src='" + art + "' alt='" + m.name + "'><span class='sn'>" + SEASONS[r.season] + "</span><span class='dt'>" + r.date.replace(/-/g,".") + "</span></div>";
+        } else {
+          html += "<div class='slot got'><div class='ph'><span class='nm'>" + m.name + "</span></div><span class='sn'>" + SEASONS[r.season] + "</span><span class='dt'>" + r.date.replace(/-/g,".") + "</span></div>";
+        }
+      }
+    });
+    html += "</div>";
+    div.innerHTML = html;
+    wrap.appendChild(div);
+  });
+}
+
+/* ---------- おすすめ ---------- */
+let pref = "scene";
+function renderRec(){
+  const max = myMaxTaikyo();
+  const done = climbedSet();
+  const cand = MOUNTAINS.filter(m=>!done.has(m.id)).map(m=>{
+    const best = m.routes.reduce((a,r)=>Math.min(a,r.taikyo), 99);
+    return { m, best };
+  }).filter(x=> x.best <= max + 1 || max===0 && x.best<=2);
+  cand.sort((a,b)=> pref==="scene" ? (b.m.scenery-a.m.scenery || a.best-b.best) : (b.best-a.best || b.m.scenery-a.m.scenery));
+  const el = document.getElementById("recList");
+  if (!cand.length){ el.innerHTML = "<p class='note'>候補がありません。記録を追加すると広がります。</p>"; return; }
+  el.innerHTML = cand.slice(0,6).map(x=>
+    "<div class='rec'><b>" + x.m.name + "</b><span class='tag'>" + x.m.alt + "m</span><span class='tag'>" + x.m.area + "</span><br>" +
+    "体力度 " + x.best + "・難易度 " + NANDO[x.m.routes[0].nando] + "・景色 " + "★".repeat(x.m.scenery) +
+    (x.m.id==="fuji" ? "<br>🗻 最終目標" : "") + "</div>"
+  ).join("");
+}
+
+/* ---------- 記録フォーム ---------- */
+const fMtn = document.getElementById("f-mtn"), fRoute = document.getElementById("f-route");
+fMtn.innerHTML = MOUNTAINS.map(m=>"<option value='" + m.id + "'>" + m.name + "（" + m.alt + "m）</option>").join("");
+function syncRoutes(){
+  const m = byId(fMtn.value);
+  fRoute.innerHTML = m.routes.map((r,i)=>"<option value='" + i + "'>" + r.label + "（体力度" + r.taikyo + "）</option>").join("");
+}
+fMtn.addEventListener("change", syncRoutes); syncRoutes();
+document.getElementById("f-date").value = new Date().toISOString().slice(0,10);
+
+document.getElementById("btn-record").addEventListener("click", ()=>{
+  const m = byId(fMtn.value);
+  const route = m.routes[Number(fRoute.value)];
+  const date = document.getElementById("f-date").value;
+  if (!date){ alert("日付を選んでください"); return; }
+  const rec = { mtn:m.id, route:route.label, taikyo:route.taikyo, nando:route.nando,
+                date, season:seasonOf(date), memo:document.getElementById("f-memo").value||"" };
+  records.push(rec); save();
+  const art = m.art && m.art[rec.season];
+  document.getElementById("gotStamp").innerHTML =
+    "<h3>スタンプを発行しました</h3>" +
+    (art ? "<img class='stampBig' src='" + art + "'>"
+         : "<div class='slot got' style='max-width:220px;margin:10px auto;'><div class='ph'><span class='nm' style='font-size:26px;'>" + m.name + "</span></div><span class='sn'>" + SEASONS[rec.season] + "</span><span class='dt'>" + date.replace(/-/g,".") + "</span></div>") +
+    "<p class='note'>" + m.name + "（" + SEASONS[rec.season] + "）体力度" + route.taikyo + " を記録。御山帳に反映しました。</p>";
+  renderBook(); renderRec();
+  document.querySelector("nav button[data-v='book']").click();
+  window.scrollTo(0,0);
+});
+
+/* ---------- データ ---------- */
+document.getElementById("btn-export").addEventListener("click", ()=>{
+  const box = document.getElementById("importBox");
+  box.value = JSON.stringify(records);
+  box.select();
+  alert("下の欄に書き出しました。コピーしてメモなどに保存してください");
+});
+document.getElementById("btn-import").addEventListener("click", ()=>{
+  try {
+    const v = JSON.parse(document.getElementById("importBox").value);
+    if (!Array.isArray(v)) throw 0;
+    records = v; save(); renderBook(); renderRec();
+    alert("読み込みました");
+  } catch(e){ alert("読み込めませんでした。JSONの貼り付けを確認してください"); }
+});
+document.getElementById("btn-reset").addEventListener("click", ()=>{
+  if (confirm("記録を全部消しますか？")){ records = []; save(); renderBook(); renderRec(); }
+});
+
+/* ---------- タブ ---------- */
+document.querySelectorAll("nav button").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on", x===b));
+    document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on", v.id==="v-"+b.dataset.v));
+  });
+});
+document.getElementById("seg-scene").addEventListener("click", e=>{ pref="scene"; e.target.classList.add("on"); document.getElementById("seg-hard").classList.remove("on"); renderRec(); });
+document.getElementById("seg-hard").addEventListener("click", e=>{ pref="hard"; e.target.classList.add("on"); document.getElementById("seg-scene").classList.remove("on"); renderRec(); });
+
+renderBook(); renderRec();
+</script>
+</body>
+</html>
