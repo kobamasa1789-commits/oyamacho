@@ -80,6 +80,9 @@
       <select id="f-route"></select>
       <label>登った日</label>
       <input type="date" id="f-date">
+      <label>YAMAP等のGPXを取り込む（任意）</label>
+      <input type="file" id="f-gpx" accept=".gpx,application/gpx+xml">
+      <div id="gpxResult"></div>
       <label>一言メモ（任意）</label>
       <input type="text" id="f-memo" placeholder="例：山頂の風が最高だった">
       <button class="btn" id="btn-record">記録してスタンプをもらう</button>
@@ -190,6 +193,35 @@ function myMaxTaikyo(){ return records.reduce((a,r)=>Math.max(a, r.taikyo||0), 0
 function climbedSet(){ return new Set(records.map(r=>r.mtn)); }
 
 /* ---------- 御山帳 ---------- */
+const TITLES = [
+  "山に憧れる人",     // 0: まだ記録なし
+  "駆け出し登山者",   // 体力度1
+  "里山ハイカー",     // 2
+  "稜線デビュー",     // 3
+  "山域開拓者",       // 4
+  "アルプス挑戦者",   // 5
+  "稜線の求道者",     // 6
+  "高峰ハンター",     // 7
+  "峻峰の覇者",       // 8
+  "雲上の挑戦者",     // 9
+  "頂を極めし者"      // 10
+];
+function titleOf(max){ return TITLES[Math.max(0, Math.min(10, max||0))]; }
+function gpxStatsHtml(){
+  const gs = records.filter(r=>r.gpx);
+  if (!gs.length) return "";
+  const ups = gs.map(r=>r.gpx.upSpeed).filter(v=>v);
+  const paces = gs.map(r=>r.gpx.pace).filter(v=>v);
+  const totalAsc = gs.reduce((s,r)=>s+(r.gpx.ascM||0),0);
+  const best = ups.length ? Math.max(...ups) : null;
+  const last = ups.length ? ups[ups.length-1] : null;
+  const avgPace = paces.length ? (paces.reduce((a,b)=>a+b,0)/paces.length).toFixed(2) : null;
+  return '<div style="margin-top:10px;border-top:1px solid #d8cfc0;padding-top:8px">' +
+    "<b>登り力データ</b>（GPX記録 " + gs.length + "件）<br>" +
+    (last ? "直近の登り速度：<b>" + last + " m/h</b>（ベスト " + best + " m/h）<br>" : "") +
+    (avgPace ? "平均ペース比：<b>" + avgPace + "</b>（1.00＝標準タイム通り）<br>" : "") +
+    "累積標高（上り合計）：<b>" + totalAsc.toLocaleString() + " m</b></div>";
+}
 function renderBook(){
   const lastExp = +(localStorage.getItem(KEY+"-lastexport")||0);
   const bw = document.getElementById("backupWarn");
@@ -200,10 +232,13 @@ function renderBook(){
   const got = climbedSet().size;
   const fujiDone = climbedSet().has("fuji");
   document.getElementById("levelBox").innerHTML =
-    "現在のレベル：クリア済み最大 体力度 <b>" + (max||0) + "</b> / 10<br>" +
+    '<div style="font-size:13px;letter-spacing:.2em;color:#7a6a55">現在の称号</div>' +
+    '<div style="font-size:26px;font-weight:800;margin:2px 0 6px">' + titleOf(max) + "</div>" +
+    "クリア済み最大 体力度 <b>" + (max||0) + "</b> / 10" +
+    ((max||0) < 10 ? "（次の称号「" + TITLES[(max||0)+1] + "」まで 体力度あと1）<br>" : "<br>") +
     "集めたスタンプ：<b>" + got + "</b> / " + MOUNTAINS.length + " 座" +
     (fujiDone ? "<br>🗻 富士山 登頂済み！" : "<br>頂点・富士山まで：標高級を上げていこう") +
-    '<div class="bar"><i style="width:' + Math.round(got/MOUNTAINS.length*100) + '%"></i></div>';
+    '<div class="bar"><i style="width:' + Math.round(got/MOUNTAINS.length*100) + '%"></i></div>' + gpxStatsHtml();
   const wrap = document.getElementById("tiers");
   wrap.innerHTML = "";
   TIERS.forEach((tname, ti)=>{
@@ -268,6 +303,13 @@ document.getElementById("btn-record").addEventListener("click", ()=>{
   if (!date){ alert("日付を選んでください"); return; }
   const rec = { mtn:m.id, route:route.label, taikyo:route.taikyo, nando:route.nando,
                 date, season:seasonOf(date), memo:document.getElementById("f-memo").value||"" };
+  if (pendingGpx) {
+    const std = route.std || (route.taikyo*1.1);
+    rec.gpx = Object.assign({}, pendingGpx, { pace: +(pendingGpx.hours/std).toFixed(2), stdH: std });
+    pendingGpx = null;
+    document.getElementById("gpxResult").innerHTML = "";
+    document.getElementById("f-gpx").value = "";
+  }
   records.push(rec); save();
   const art = m.art && m.art[rec.season];
   document.getElementById("gotStamp").innerHTML =
@@ -278,6 +320,82 @@ document.getElementById("btn-record").addEventListener("click", ()=>{
   renderBook(); renderRec();
   document.querySelector("nav button[data-v='book']").click();
   window.scrollTo(0,0);
+});
+
+/* ---------- GPX取り込み・登り力分析 ---------- */
+let pendingGpx = null;
+function haversine(a,b,c,d){
+  const R=6371000, t=Math.PI/180;
+  const dLat=(c-a)*t, dLon=(d-b)*t;
+  const h=Math.sin(dLat/2)**2 + Math.cos(a*t)*Math.cos(c*t)*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function parseGpx(text){
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  const pts = [...doc.getElementsByTagName("trkpt")].map(p=>{
+    const eleEl = p.getElementsByTagName("ele")[0], timeEl = p.getElementsByTagName("time")[0];
+    return {
+      lat:+p.getAttribute("lat"), lon:+p.getAttribute("lon"),
+      ele: eleEl ? +eleEl.textContent : 0,
+      time: timeEl ? new Date(timeEl.textContent) : null
+    };
+  }).filter(p=>p.lat && p.lon);
+  if (pts.length < 2) throw new Error("軌跡が読み取れませんでした");
+  // 大きな時間の空白（別日の混入ポイント等）で軌跡を切る
+  for (let i=1;i<pts.length;i++){
+    if (pts[i-1].time && pts[i].time && (pts[i].time - pts[i-1].time) > 6*3600*1000){ pts.length = i; break; }
+  }
+  if (pts.length < 2) throw new Error("軌跡が読み取れませんでした");
+  let dist=0, asc=0, desc=0, upT=0, downT=0, maxEle=0, pending=0;
+  for (let i=1;i<pts.length;i++){
+    const a=pts[i-1], b=pts[i];
+    dist += haversine(a.lat,a.lon,b.lat,b.lon);
+    const de = b.ele - a.ele;
+    pending += de;
+    if (pending >= 3){ asc += pending; pending = 0; }
+    if (pending <= -3){ desc += -pending; pending = 0; }
+    if (a.time && b.time){
+      const dt = (b.time - a.time)/1000;
+      if (dt>0 && dt<3600){ if (de>0.5) upT+=dt; else if (de<-0.5) downT+=dt; }
+    }
+    if (b.ele>maxEle) maxEle=b.ele;
+  }
+  const t0 = pts.find(p=>p.time), t1 = [...pts].reverse().find(p=>p.time);
+  const hours = (t0&&t1) ? (t1.time-t0.time)/3600000 : 0;
+  return {
+    distKm:+(dist/1000).toFixed(1), ascM:Math.round(asc), descM:Math.round(desc),
+    hours:+hours.toFixed(2), maxEle:Math.round(maxEle),
+    upSpeed: upT ? Math.round(asc/(upT/3600)) : null,
+    downSpeed: downT ? Math.round(desc/(downT/3600)) : null,
+    date: t0 ? t0.time.toISOString().slice(0,10) : null
+  };
+}
+document.getElementById("f-gpx").addEventListener("change", (ev)=>{
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    try {
+      const g = parseGpx(r.result);
+      pendingGpx = g;
+      if (g.date) document.getElementById("f-date").value = g.date;
+      // 最高地点に一番近い山を自動で選ぶ
+      let best=null, bd=1e9;
+      MOUNTAINS.forEach(m=>{ const d=Math.abs(m.alt-g.maxEle); if (d<bd){bd=d;best=m;} });
+      if (best && bd <= Math.max(60, best.alt*0.15)) { fMtn.value = best.id; syncRoutes(); }
+      document.getElementById("gpxResult").innerHTML =
+        '<div class="card" style="background:#eef5ee">' +
+        "<b>GPXを読み取りました</b>" + (best && bd <= Math.max(60, best.alt*0.15) ? "（山の候補："+best.name+"）" : "") + "<br>" +
+        "距離 " + g.distKm + "km ／ 累積上り " + g.ascM + "m ／ 累積下り " + g.descM + "m<br>" +
+        "行動時間 " + g.hours + "時間 ／ 最高地点 " + g.maxEle + "m<br>" +
+        (g.upSpeed ? "登り速度 " + g.upSpeed + " m/h" : "") + (g.downSpeed ? " ／ 下り速度 " + g.downSpeed + " m/h" : "") +
+        "<br>このまま山とルートを確認して「記録してスタンプをもらう」を押すと、分析付きで保存されます。</div>";
+    } catch(e) {
+      pendingGpx = null;
+      document.getElementById("gpxResult").innerHTML = '<div class="card" style="background:#fdeeee">GPXを読み取れませんでした。YAMAPからエクスポートしたGPXファイルを選んでください。</div>';
+    }
+  };
+  r.readAsText(f);
 });
 
 /* ---------- データ ---------- */
